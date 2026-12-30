@@ -1,0 +1,21 @@
+#!/bin/sh
+# Stands in for the automatio command: writes what it was given as the answer.
+set -eu
+printf 'arguments: %s\n' "$*"
+file=
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --output) output="$2"; shift ;;
+    --id-file) echo task-123 > "$2"; shift ;;
+    --file) file="$2"; shift ;;
+    --) goal="$2"; break ;;
+  esac
+  shift
+done
+{
+  echo "goal: $goal"
+  echo "key: ${#AUTOMATIO_API_KEY} characters"
+  [ -z "$file" ] || echo "input: $(cat "$file")"
+  i=0
+  while [ $i -lt 200 ]; do echo "line $i of a long answer"; i=$((i + 1)); done
+} > "$output"

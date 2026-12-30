@@ -1,0 +1,25 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: shellcheck test/test.sh test/stand-in/automatio
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          cluster_name: test
+      - name: Install Tekton
+        run: |
+          kubectl apply -f https://github.com/tektoncd/pipeline/releases/download/v1.20.0/release.yaml
+          kubectl -n tekton-pipelines wait deployment --all --for=condition=Available --timeout=240s
+      - name: Load the stand-in
+        run: |
+          docker build -t stand-in:test test/stand-in
+          kind load docker-image stand-in:test --name test
+      - run: test/test.sh

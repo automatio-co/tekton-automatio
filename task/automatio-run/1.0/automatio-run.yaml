@@ -1,0 +1,124 @@
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: automatio-run
+  labels:
+    app.kubernetes.io/version: "1.0"
+  annotations:
+    tekton.dev/pipelines.minVersion: "0.50.0"
+    tekton.dev/categories: Developer Tools
+    tekton.dev/tags: ai, agent, automatio
+    tekton.dev/displayName: Automatio agent task
+    tekton.dev/platforms: "linux/amd64,linux/arm64"
+    artifacthub.io/category: ai-machine-learning
+    artifacthub.io/logoURL: https://raw.githubusercontent.com/automatio-co/cli/main/ci/plugin/automatio.svg
+spec:
+  description: >-
+    Gives a task to an Automatio AI agent and keeps the answer.
+
+    The agent works on Automatio's servers: it can search the web, read pages
+    and answer with text, for example what breaks in a new release or why a
+    test failed. The answer goes into a file of the workspace "output" and,
+    shortened, into a result of the task.
+  params:
+    - name: goal
+      type: string
+      description: What the agent should do, in plain words. At most 25,000 characters, together with input-file.
+    - name: input-file
+      type: string
+      default: ""
+      description: A file in the workspace "output" that belongs to the goal, for example a test log.
+    - name: output-file
+      type: string
+      default: automatio-result.md
+      description: The file in the workspace "output" that gets the answer.
+    - name: wait-minutes
+      type: string
+      default: "15"
+      description: How long to wait for the answer. After that this task fails, but the work goes on in your account.
+    - name: model
+      type: string
+      default: ""
+      description: AI model for this task. Empty means the default of your account.
+    - name: api-key-secret
+      type: string
+      default: automatio
+      description: Name of the Secret that holds the API key under the name "api-key".
+  workspaces:
+    - name: output
+      optional: true
+      description: Gets the whole answer as a file, and may hold the input file.
+  results:
+    - name: answer
+      description: The first 1,500 characters of the answer. The whole answer is in the workspace.
+    - name: task-id
+      description: The id of the task in Automatio.
+  steps:
+    - name: run
+      image: registry.gitlab.com/automatio-ai/cli:1.1.0
+      securityContext:
+        allowPrivilegeEscalation: false
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        capabilities:
+          drop: [ALL]
+        seccompProfile:
+          type: RuntimeDefault
+      computeResources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
+        limits:
+          memory: 256Mi
+      env:
+        # The values go through variables, so nothing in them is run as a command.
+        - name: GOAL
+          value: $(params.goal)
+        - name: INPUT_FILE
+          value: $(params.input-file)
+        - name: OUTPUT_FILE
+          value: $(params.output-file)
+        - name: WAIT_MINUTES
+          value: $(params.wait-minutes)
+        - name: MODEL
+          value: $(params.model)
+        - name: WORKSPACE_BOUND
+          value: $(workspaces.output.bound)
+        - name: WORKSPACE_PATH
+          value: $(workspaces.output.path)
+        - name: HOME
+          value: /tmp
+        # Last: Kubernetes fills "$(NAME)" in a value only from variables above it, so a goal cannot name the key.
+        - name: AUTOMATIO_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: $(params.api-key-secret)
+              key: api-key
+      script: |
+        #!/bin/sh
+        set -eu
+        case "$WAIT_MINUTES" in
+          '' | *[!0-9]* | 0*) echo "wait-minutes must be a whole number above 0" >&2; exit 2 ;;
+        esac
+        printf '' > "$(results.answer.path)"
+        printf '' > "$(results.task-id.path)"
+        if [ "$WORKSPACE_BOUND" = true ]; then
+          cd "$WORKSPACE_PATH"
+          answer="$OUTPUT_FILE"
+          mkdir -p "$(dirname "$answer")"
+        else
+          [ -z "$INPUT_FILE" ] || { echo "input-file needs the workspace \"output\"" >&2; exit 2; }
+          answer=/tmp/answer.md
+        fi
+        set -- run --output "$answer" --id-file /tmp/task-id --timeout "${WAIT_MINUTES}m"
+        [ -z "$MODEL" ] || set -- "$@" "--model=$MODEL"
+        [ -z "$INPUT_FILE" ] || set -- "$@" --file "$INPUT_FILE"
+        status=0
+        automatio "$@" -- "$GOAL" || status=$?
+        [ ! -f /tmp/task-id ] || tr -d '\n' < /tmp/task-id > "$(results.task-id.path)"
+        [ "$status" = 0 ] || exit "$status"
+        cat "$answer"
+        # A result holds 4 KB in all; 1,500 characters fit in every script.
+        awk -v left=1500 '{ line = $0 "\n"; printf "%s", substr(line, 1, left); left -= length(line); if (left <= 0) exit }' \
+          "$answer" > "$(results.answer.path)"

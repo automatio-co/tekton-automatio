@@ -1,0 +1,59 @@
+apiVersion: tekton.dev/v1
+kind: TaskRun
+metadata:
+  name: full
+spec:
+  taskRef:
+    name: automatio-run-test
+  podTemplate:
+    securityContext:
+      fsGroup: 1000
+  params:
+    - name: goal
+      value: '--help $(touch /tmp/owned) "quoted" `id` $(AUTOMATIO_API_KEY)'
+    - name: input-file
+      value: log.txt
+    - name: output-file
+      value: a/b.md
+    - name: model
+      value: some/model
+  workspaces:
+    - name: output
+      persistentVolumeClaim:
+        claimName: reports
+---
+apiVersion: tekton.dev/v1
+kind: TaskRun
+metadata:
+  name: small
+spec:
+  taskRef:
+    name: automatio-run-test
+  params:
+    - name: goal
+      value: hello
+---
+apiVersion: tekton.dev/v1
+kind: TaskRun
+metadata:
+  name: bad-time
+spec:
+  taskRef:
+    name: automatio-run-test
+  params:
+    - name: goal
+      value: hello
+    - name: wait-minutes
+      value: 1h
+---
+# The published task with a made-up key: the real program answers.
+apiVersion: tekton.dev/v1
+kind: TaskRun
+metadata:
+  name: real-program
+spec:
+  taskRef:
+    name: automatio-run
+  params:
+    - name: goal
+      value: hello

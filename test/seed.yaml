@@ -1,0 +1,29 @@
+# A volume with an input file in it.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: reports
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 10Mi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: seed
+spec:
+  restartPolicy: Never
+  securityContext:
+    fsGroup: 1000
+  containers:
+    - name: seed
+      image: alpine:3.23
+      command: [sh, -c, "echo 'two tests failed' > /reports/log.txt && chmod -R a+rwX /reports"]
+      volumeMounts:
+        - { name: reports, mountPath: /reports }
+  volumes:
+    - name: reports
+      persistentVolumeClaim:
+        claimName: reports
