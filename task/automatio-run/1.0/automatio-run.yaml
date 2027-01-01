@@ -11,9 +11,20 @@ metadata:
     tekton.dev/displayName: Automatio agent task
     tekton.dev/platforms: "linux/amd64,linux/arm64"
     artifacthub.io/category: ai-machine-learning
+    artifacthub.io/license: MIT
+    artifacthub.io/provider: Automatio
     artifacthub.io/links: |
       - name: Automatio
         url: https://automatio.ai
+      - name: support
+        url: https://github.com/automatio-co/tekton-automatio/issues
+      - name: Automatio CLI
+        url: https://github.com/automatio-co/cli
+    artifacthub.io/changes: |
+      - kind: added
+        description: First version
+    artifacthub.io/recommendations: |
+      - url: https://artifacthub.io/packages/container/automatio-cli/cli
     artifacthub.io/logoURL: https://raw.githubusercontent.com/automatio-co/cli/main/ci/plugin/automatio.svg
 spec:
   description: >-
